@@ -6,47 +6,41 @@ import android.view.accessibility.AccessibilityNodeInfo
 
 class AppKillerService : AccessibilityService() {
 
-    companion object {
-        @Volatile
-        var instance: AppKillerService? = null
-    }
-
-    override fun onServiceConnected() {
-        super.onServiceConnected()
-        instance = this
-    }
+    private var lastClickTime = 0L
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        val now = System.currentTimeMillis()
+        if (now - lastClickTime < 1200L) return
+
         val root = rootInActiveWindow ?: return
-        clickForceStopIfPresent(root)
+        if (clickForceStopIfPresent(root)) {
+            lastClickTime = now
+        }
     }
 
     override fun onInterrupt() = Unit
 
-    override fun onDestroy() {
-        super.onDestroy()
-        if (instance === this) {
-            instance = null
-        }
-    }
-
-    private fun clickForceStopIfPresent(node: AccessibilityNodeInfo) {
+    private fun clickForceStopIfPresent(node: AccessibilityNodeInfo): Boolean {
         val labels = listOf("Forçar parada", "Force stop", "Forçar interrupção")
         for (label in labels) {
-            val matches = node.findAccessibilityNodeInfosByText(label)
+            val matches = node.findAccessibilityNodeInfosByText(label) ?: continue
             for (target in matches) {
                 if (target.isEnabled) {
                     val clickableNode = findClickableParent(target) ?: target
                     if (clickableNode.isClickable) {
                         clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                        return
+                        return true
                     }
                 }
             }
         }
         for (i in 0 until node.childCount) {
-            node.getChild(i)?.let { clickForceStopIfPresent(it) }
+            val child: AccessibilityNodeInfo? = node.getChild(i)
+            if (child != null && clickForceStopIfPresent(child)) {
+                return true
+            }
         }
+        return false
     }
 
     private fun findClickableParent(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
