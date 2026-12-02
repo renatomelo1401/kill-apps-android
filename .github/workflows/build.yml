@@ -18,8 +18,12 @@ jobs:
         run: |
           export ANDROID_HOME=/usr/local/lib/android/sdk
           export ANDROID_SDK_ROOT=$ANDROID_HOME
-          yes | sdkmanager --licenses >/dev/null 2>&1 || true
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          CMDLINE_BIN=$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 2 -name "sdkmanager" -type f 2>/dev/null | head -n 1 | xargs -r dirname)
+          if [ -n "$CMDLINE_BIN" ]; then
+            export PATH="$CMDLINE_BIN:$ANDROID_HOME/platform-tools:$PATH"
+          fi
+          yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
+          sdkmanager --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
           if ! command -v gradle >/dev/null 2>&1; then
             sudo apt-get update && sudo apt-get install -y gradle
           fi
@@ -27,6 +31,7 @@ jobs:
         run: |
           export ANDROID_HOME=/usr/local/lib/android/sdk
           export ANDROID_SDK_ROOT=$ANDROID_HOME
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
           gradle assembleDebug --stacktrace
       - name: Upload APK
         uses: actions/upload-artifact@v4
