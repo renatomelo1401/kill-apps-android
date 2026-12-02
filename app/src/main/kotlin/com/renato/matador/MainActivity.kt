@@ -1,13 +1,12 @@
 package com.renato.matador
 
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.Toast
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 
 class MainActivity : AppCompatActivity() {
@@ -17,58 +16,34 @@ class MainActivity : AppCompatActivity() {
 
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 48, 48, 48)
+            setPadding(48, 64, 48, 64)
         }
 
-        val btnPermissao = Button(this).apply {
-            text = "1. Ativar Acessibilidade"
+        val statusText = TextView(this).apply {
+            text = "Ative o serviço de acessibilidade para o app conseguir clicar em Forçar parada."
+            textSize = 16f
+        }
+
+        val btnAccessibility = Button(this).apply {
+            text = "Abrir Acessibilidade"
             setOnClickListener {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
         }
 
-        val btnMatar = Button(this).apply {
-            text = "2. Fechar Todos os Apps"
+        val btnTestApp = Button(this).apply {
+            text = "Testar na tela de info de app"
             setOnClickListener {
-                iniciarLimpeza()
+                val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.parse("package:com.android.settings")
+                }
+                startActivity(intent)
             }
         }
 
-        layout.addView(btnPermissao)
-        layout.addView(btnMatar)
+        layout.addView(statusText)
+        layout.addView(btnAccessibility)
+        layout.addView(btnTestApp)
         setContentView(layout)
-    }
-
-    private fun iniciarLimpeza() {
-        val pm = packageManager
-        val instalados = pm.getInstalledApplications(0)
-        val fila = mutableListOf<String>()
-
-        for (app in instalados) {
-            val ehSistema = (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-            if (!ehSistema && app.packageName != packageName) {
-                fila.add(app.packageName)
-            }
-        }
-
-        if (fila.isEmpty()) {
-            Toast.makeText(this, "Nenhum app de usuário encontrado.", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        AppKillerService.filaDeApps.clear()
-        AppKillerService.filaDeApps.addAll(fila)
-        AppKillerService.rodando = true
-
-        abrirProximoApp()
-    }
-
-    private fun abrirProximoApp() {
-        val proximo = AppKillerService.filaDeApps.removeFirstOrNull() ?: return
-        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = Uri.parse("package:$proximo")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        startActivity(intent)
     }
 }
