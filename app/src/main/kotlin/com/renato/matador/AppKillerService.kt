@@ -1,83 +1,60 @@
 package com.renato.matador
 
 import android.accessibilityservice.AccessibilityService
-import android.content.Intent
-import android.net.Uri
-import android.os.Handler
-import android.os.Looper
-import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
 class AppKillerService : AccessibilityService() {
 
     companion object {
-        val filaDeApps = ArrayDeque<String>()
-        var rodando = false
+        @Volatile
+        var instance: AppKillerService? = null
     }
 
-    private val handler = Handler(Looper.getMainLooper())
-    private var aguardandoConfirmacao = false
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (!rodando) return
         val root = rootInActiveWindow ?: return
+        clickForceStopIfPresent(root)
+    }
 
-        if (!aguardandoConfirmacao) {
-            val botaoForcar = encontrarBotao(root, listOf("Forçar parada", "Force stop", "FORÇAR PARADA", "FORCE STOP"))
-            if (botaoForcar != null) {
-                if (botaoForcar.isEnabled) {
-                    aguardandoConfirmacao = true
-                    clicar(botaoForcar)
-                } else {
-                    avancarFila()
-                }
-            }
-        } else {
-            val botaoOk = encontrarBotao(root, listOf("OK", "Forçar parada", "Force stop", "FORÇAR PARADA"))
-            if (botaoOk != null && botaoOk.isEnabled) {
-                clicar(botaoOk)
-                aguardandoConfirmacao = false
-                handler.postDelayed({ avancarFila() }, 400)
-            }
+    override fun onInterrupt() = Unit
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (instance === this) {
+            instance = null
         }
     }
 
-    private fun encontrarBotao(root: AccessibilityNodeInfo, textos: List<String>): AccessibilityNodeInfo? {
-        for (texto in textos) {
-            val nodes = root.findAccessibilityNodeInfosByText(texto)
-            for (node in nodes) {
-                if (node.isClickable) return node
-                var parent = node.parent
-                while (parent != null) {
-                    if (parent.isClickable) return parent
-                    parent = parent.parent
+    private fun clickForceStopIfPresent(node: AccessibilityNodeInfo) {
+        val labels = listOf("Forçar parada", "Force stop", "Forçar interrupção")
+        for (label in labels) {
+            val matches = node.findAccessibilityNodeInfosByText(label)
+            for (target in matches) {
+                if (target.isEnabled) {
+                    val clickableNode = findClickableParent(target) ?: target
+                    if (clickableNode.isClickable) {
+                        clickableNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                        return
+                    }
                 }
             }
+        }
+        for (i in 0 until node.childCount) {
+            node.getChild(i)?.let { clickForceStopIfPresent(it) }
+        }
+    }
+
+    private fun findClickableParent(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        var current = node
+        while (current != null) {
+            if (current.isClickable) return current
+            current = current.parent
         }
         return null
-    }
-
-    private fun clicar(node: AccessibilityNodeInfo) {
-        node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-    }
-
-    private fun avancarFila() {
-        aguardandoConfirmacao = false
-        val proximo = filaDeApps.removeFirstOrNull()
-        if (proximo != null) {
-            val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                data = Uri.parse("package:$proximo")
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            }
-            startActivity(intent)
-        } else {
-            rodando = false
-            performGlobalAction(GLOBAL_ACTION_BACK)
-        }
-    }
-
-    override fun onInterrupt() {
-        rodando = false
     }
 }
