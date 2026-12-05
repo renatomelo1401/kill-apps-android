@@ -10,7 +10,7 @@ class AppKillerService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val now = System.currentTimeMillis()
-        if (now - lastClickTime < 1200L) return
+        if (now - lastClickTime < 700L) return
 
         val root = rootInActiveWindow ?: return
         if (clickForceStopIfPresent(root)) {
@@ -21,10 +21,12 @@ class AppKillerService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     private fun clickForceStopIfPresent(node: AccessibilityNodeInfo): Boolean {
-        val labels = listOf("Forçar parada", "Force stop", "Forçar interrupção")
+        val labels = listOf("Forçar parada", "Force stop", "Forçar interrupção", "OK")
         for (label in labels) {
             val matches = node.findAccessibilityNodeInfosByText(label) ?: continue
             for (target in matches) {
+                val text = target.text?.toString()?.trim()
+                if (label == "OK" && !text.equals("OK", ignoreCase = true)) continue
                 if (target.isEnabled) {
                     val clickableNode = findClickableParent(target) ?: target
                     if (clickableNode.isClickable) {
